@@ -1,0 +1,32 @@
+# Arquivos brutos de captura e fluxos extraídos (muito grandes para o Git)
+*.zip
+*.tar.xz
+*.tar.gz
+*.pcap
+*.pcapng
+*.yaf
+*.txt
+*.bin
+
+# Diretórios de saída de processamento pesado
+_tmp_chunks/
+separated_csv/
+dataset_efc_oliveira2026/
+meta/
+meta_ablado/
+
+# CSVs volumosos de saída (mantendo apenas scripts/top_portas_combinado.csv)
+results/*.csv
+results_ablado/*.csv
+
+# Python / Jupyter
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Sistema operacional / Editores
+.DS_Store
+Thumbs.db
+.vscode/
