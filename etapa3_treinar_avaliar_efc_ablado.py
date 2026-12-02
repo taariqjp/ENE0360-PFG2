@@ -1166,9 +1166,10 @@ def save_roc_and_confusion_matrix_figures(
     """
     O QUE ESTA FUNÇÃO FAZ:
     Gera e salva em PNG (300 DPI) as curvas ROC individuais de T2 (`curva_roc_T2.png`) e
-    T3 (`curva_roc_T3.png`) com AUC-ROC e pontos operacionais ($\tau_{0,95}$ e $\tau_{\text{cal}}$),
-    além do painel 2x2 de matrizes de confusão (`matriz_confusao_T2_T3.png`) com contagem
-    absoluta e % normalizado por classe real (linha).
+    T3 (`curva_roc_T3.png`), a curva ROC combinada (`curva_roc_T2_T3.png`) com AUC-ROC e
+    pontos operacionais ($\tau_{0,95}$ e $\tau_{\text{cal}}$), além do painel 2x2 de
+    matrizes de confusão (`matriz_confusao_T2_T3.png`) com contagem absoluta e %
+    normalizado por classe real (linha).
     """
     fpr_t2, tpr_t2, auc_t2 = compute_roc_from_streaming_stats(stats_t2_b, stats_t2_a)
     fpr_t3, tpr_t3, auc_t3 = compute_roc_from_streaming_stats(stats_t3_b, stats_t3_a)
@@ -1238,6 +1239,47 @@ def save_roc_and_confusion_matrix_figures(
         fpr_t3, tpr_t3, auc_t3, metrics_t3_tau95, metrics_t3_cal,
         "Janela T3 (Teste Prospectivo)", "#d62728", "curva_roc_T3.png",
     )
+
+    # 1b. Curva ROC combinada (T2 e T3 no mesmo gráfico)
+    fig, ax = plt.subplots(figsize=(7.6, 6.2))
+    ax.plot(fpr_t2, tpr_t2, color="#1f77b4", linestyle="-", linewidth=2.3, label=f"T2 — Calibração (AUC = {auc_t2:.4f})")
+    ax.plot(fpr_t3, tpr_t3, color="#d62728", linestyle="--", linewidth=2.3, label=f"T3 — Prospectivo (AUC = {auc_t3:.4f})")
+    ax.plot([0, 1], [0, 1], color="#777777", linestyle=":", linewidth=1.2, label="Classificador Aleatório (AUC = 0.5000)")
+    ax.scatter(
+        metrics_t2_tau95["fpr"], metrics_t2_tau95["recall"],
+        color="#1f77b4", marker="o", s=80, zorder=5,
+        label=f"T2 @ $\\tau_{{0,95}}$ (FPR={metrics_t2_tau95['fpr']:.4f}, TPR={metrics_t2_tau95['recall']:.4f})",
+    )
+    ax.scatter(
+        metrics_t2_cal["fpr"], metrics_t2_cal["recall"],
+        color="#1f77b4", marker="*", s=170, edgecolor="black", linewidth=0.7, zorder=6,
+        label=f"T2 @ $\\tau_{{\\mathrm{{cal}}}}$ (FPR={metrics_t2_cal['fpr']:.4f}, TPR={metrics_t2_cal['recall']:.4f})",
+    )
+    ax.scatter(
+        metrics_t3_tau95["fpr"], metrics_t3_tau95["recall"],
+        color="#d62728", marker="s", s=75, zorder=5,
+        label=f"T3 @ $\\tau_{{0,95}}$ (FPR={metrics_t3_tau95['fpr']:.4f}, TPR={metrics_t3_tau95['recall']:.4f})",
+    )
+    ax.scatter(
+        metrics_t3_cal["fpr"], metrics_t3_cal["recall"],
+        color="#d62728", marker="*", s=170, edgecolor="black", linewidth=0.7, zorder=6,
+        label=f"T3 @ $\\tau_{{\\mathrm{{cal}}}}$ (FPR={metrics_t3_cal['fpr']:.4f}, TPR={metrics_t3_cal['recall']:.4f})",
+    )
+    ax.set_title(
+        f"Curva ROC do EFC Ablado ({len(FINAL_EFC_FEATURES)} Atributos) — Janelas T2 (Calibração) e T3 (Teste Prospectivo)",
+        fontsize=10.8, fontweight="bold",
+    )
+    ax.set_xlabel("Taxa de Falsos Positivos (FPR)", fontsize=10.5)
+    ax.set_ylabel("Taxa de Verdadeiros Positivos (TPR / Recall)", fontsize=10.5)
+    ax.set_xlim(-0.01, 1.01)
+    ax.set_ylim(-0.01, 1.01)
+    ax.grid(True, linestyle=":", alpha=0.5)
+    ax.legend(loc="lower right", fontsize=8.5, frameon=True)
+    fig.tight_layout()
+    out_path_combined = figures_dir / "curva_roc_T2_T3.png"
+    fig.savefig(out_path_combined, dpi=300)
+    plt.close(fig)
+    result["figures"]["curva_roc_T2_T3"] = str(out_path_combined)
 
     # 2. Painel 2x2 de Matrizes de Confusão (T2 e T3, tau_0.95 e tau_cal)
     def _plot_cm(ax_cm, m_dict: Dict[str, float], title_cm: str) -> None:
