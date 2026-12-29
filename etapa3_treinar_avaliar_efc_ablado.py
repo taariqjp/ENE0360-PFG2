@@ -377,6 +377,225 @@ def load_or_reconstruct_stage1_manifest(output_dir: Union[str, Path]) -> Dict:
     return reconstructed_manifest
 
 
+def _int_ts_to_iso(ts_val: int) -> str:
+    """Converte timestamp inteiro (ns/us/ms/s autodetectado) para string ISO legível."""
+    abs_v = abs(ts_val)
+    if abs_v >= 10**17:
+        unit = "ns"
+    elif abs_v >= 10**14:
+        unit = "us"
+    elif abs_v >= 10**11:
+        unit = "ms"
+    else:
+        unit = "s"
+    return pd.Timestamp(ts_val, unit=unit).isoformat(sep=" ")
+
+
+def _extract_capture_taxonomy(source_file: str, is_benign_capture: bool) -> str:
+    """Extrai o prefixo taxonômico no início do nome do arquivo (ex.: benign, attack_ddos, attack_recon)."""
+    stem = Path(source_file).stem.lower()
+    if is_benign_capture or stem.startswith("benign"):
+        return "benign"
+    parts = [p for p in stem.split("_") if p]
+    if len(parts) >= 2 and parts[0] == "attack":
+        return f"{parts[0]}_{parts[1]}"
+    return parts[0] if parts else stem
+
+
+def summarize_benign_temporal_windows(
+    t1_rec: np.ndarray,
+    t2_benign_rec: np.ndarray,
+    t3_benign_rec: np.ndarray,
+    file_meta_by_id: Dict[int, Dict],
+    print_report: bool = True,
+) -> Dict[str, Dict]:
+    """
+    O QUE ESTA FUNÇÃO FAZ:
+    Inspeciona as janelas cronológicas benignas (`T1`, `T2`, `T3`) e gera um resumo compacto:
+      - Data/hora de início e fim de cada janela (com autodetecção da unidade de `ts_ns`);
+      - Agrupamento por taxonomia no início do nome do arquivo (`benign`, `attack_ddos`,
+        `attack_dos`, `attack_recon`, etc.), informando o início e o fim de cada taxonomia
+        dentro da respectiva janela (sem listar fluxos ou arquivos individuais no JSON).
+    """
+    nat_sentinel = np.iinfo(np.int64).min
+    windows_summary: Dict[str, Dict] = {}
+
+    for win_name, rec in (("T1", t1_rec), ("T2", t2_benign_rec), ("T3", t3_benign_rec)):
+        n_flows = int(len(rec))
+        if n_flows == 0:
+            windows_summary[win_name] = {
+                "start_time": None,
+                "end_time": None,
+                "source_files": [],
+            }
+            continue
+
+        ts_vals = rec["ts_ns"]
+        valid_mask = ts_vals != nat_sentinel
+        if np.any(valid_mask):
+            w_start = _int_ts_to_iso(int(ts_vals[valid_mask].min()))
+            w_end = _int_ts_to_iso(int(ts_vals[valid_mask].max()))
+        else:
+            w_start = None
+            w_end = None
+
+        # Agrupa os intervalos temporais [min_ts, max_ts] por taxonomia do início do arquivo
+        tax_bounds: Dict[str, List[int]] = {}
+        for fid_raw in np.unique(rec["file_id"]):
+            fid = int(fid_raw)
+            meta = file_meta_by_id.get(fid, {})
+            src_file = str(meta.get("source_file", f"file_id={fid}"))
+            is_benign_cap = bool(meta.get("is_benign_capture", False))
+            tax = _extract_capture_taxonomy(src_file, is_benign_cap)
+
+            fid_ts = ts_vals[rec["file_id"] == fid_raw]
+            fid_valid = fid_ts[fid_ts != nat_sentinel]
+            if len(fid_valid) == 0:
+                tax_bounds.setdefault(tax, [])
+                continue
+
+            f_min = int(fid_valid.min())
+            f_max = int(fid_valid.max())
+            if tax not in tax_bounds or not tax_bounds[tax]:
+                tax_bounds[tax] = [f_min, f_max]
+            else:
+                tax_bounds[tax][0] = min(tax_bounds[tax][0], f_min)
+                tax_bounds[tax][1] = max(tax_bounds[tax][1], f_max)
+
+        sources_list: List[Dict] = []
+        for tax, bounds in tax_bounds.items():
+            if bounds:
+                t_min, t_max = bounds
+                sources_list.append(
+                    {
+                        "taxonomy": tax,
+                        "start_time": _int_ts_to_iso(t_min),
+                        "end_time": _int_ts_to_iso(t_max),
+                        "_sort_ts": t_min,
+                    }
+                )
+            else:
+                sources_list.append(
+                    {
+                        "taxonomy": tax,
+                        "start_time": None,
+                        "end_time": None,
+                        "_sort_ts": nat_sentinel,
+                    }
+                )
+
+        sources_list.sort(key=lambda item: (item["_sort_ts"], item["taxonomy"]))
+        for item in sources_list:
+            item.pop("_sort_ts", None)
+
+        windows_summary[win_name] = {
+            "start_time": w_start,
+            "end_time": w_end,
+            "source_files": sources_list,
+        }
+
+    if print_report:
+        print("\n=== RESUMO CRONOLÓGICO POR TAXONOMIA DE CAPTURA (T1, T2, T3) ===", flush=True)
+        for win_name in ("T1", "T2", "T3"):
+            info = windows_summary[win_name]
+            print(
+                f"  [{win_name}] Início={info['start_time']} | Fim={info['end_time']} "
+                f"| Taxonomias={len(info['source_files'])}",
+                flush=True,
+            )
+            for src in info["source_files"]:
+                print(
+                    f"      - {src['taxonomy']:<20} | {src['start_time']} -> {src['end_time']}",
+                    flush=True,
+                )
+
+    return windows_summary
+
+
+class StreamingTemporalWindowTracker:
+    """
+    O QUE ESTA CLASSE FAZ:
+    Acumula em streaming (O(1) em RAM, sem leituras extras de disco) os instantes mínimo e
+    máximo (`ts_ns`) dos fluxos de ataque em `T2` e `T3`, tanto no total da janela quanto
+    agrupados pela taxonomia no início do nome do arquivo (`attack_ddos`, `attack_dos`, etc.).
+    """
+
+    def __init__(self, windows: Tuple[str, ...] = ("T2", "T3")) -> None:
+        self._nat = np.iinfo(np.int64).min
+        self._win_bounds: Dict[str, Optional[List[int]]] = {w: None for w in windows}
+        self._tax_bounds: Dict[str, Dict[str, List[int]]] = {w: {} for w in windows}
+
+    def update(
+        self,
+        window: str,
+        ts_ns_chunk: np.ndarray,
+        source_file: str,
+        is_benign_capture: bool = False,
+    ) -> None:
+        if len(ts_ns_chunk) == 0:
+            return
+        valid = ts_ns_chunk[ts_ns_chunk != self._nat]
+        if len(valid) == 0:
+            return
+        c_min = int(valid.min())
+        c_max = int(valid.max())
+        wb = self._win_bounds[window]
+        if wb is None:
+            self._win_bounds[window] = [c_min, c_max]
+        else:
+            if c_min < wb[0]:
+                wb[0] = c_min
+            if c_max > wb[1]:
+                wb[1] = c_max
+
+        tax = _extract_capture_taxonomy(source_file, is_benign_capture)
+        tb = self._tax_bounds[window].get(tax)
+        if tb is None:
+            self._tax_bounds[window][tax] = [c_min, c_max]
+        else:
+            if c_min < tb[0]:
+                tb[0] = c_min
+            if c_max > tb[1]:
+                tb[1] = c_max
+
+    def finalize(self, print_report: bool = True) -> Dict[str, Dict]:
+        summary: Dict[str, Dict] = {}
+        for win_name, wb in self._win_bounds.items():
+            sources_list: List[Dict] = []
+            for tax, (t_min, t_max) in self._tax_bounds[win_name].items():
+                sources_list.append(
+                    {
+                        "taxonomy": tax,
+                        "start_time": _int_ts_to_iso(t_min),
+                        "end_time": _int_ts_to_iso(t_max),
+                        "_sort_ts": t_min,
+                    }
+                )
+            sources_list.sort(key=lambda item: (item["_sort_ts"], item["taxonomy"]))
+            for item in sources_list:
+                item.pop("_sort_ts", None)
+            summary[win_name] = {
+                "start_time": _int_ts_to_iso(wb[0]) if wb is not None else None,
+                "end_time": _int_ts_to_iso(wb[1]) if wb is not None else None,
+                "source_files": sources_list,
+            }
+
+        if print_report:
+            print("\n=== RESUMO CRONOLÓGICO DOS FLUXOS DE ATAQUE POR TAXONOMIA (T2, T3) ===", flush=True)
+            for win_name, info in summary.items():
+                print(
+                    f"  [{win_name} - Ataque] Início={info['start_time']} | Fim={info['end_time']} "
+                    f"| Taxonomias={len(info['source_files'])}",
+                    flush=True,
+                )
+                for src in info["source_files"]:
+                    print(
+                        f"      - {src['taxonomy']:<20} | {src['start_time']} -> {src['end_time']}",
+                        flush=True,
+                    )
+        return summary
+
+
 def fit_numerical_discretizer_from_compact_array(
     t1_records: np.ndarray,
     n_bins: int = DEFAULT_N_BINS,
@@ -1700,6 +1919,14 @@ def run_stage3_ablated_split_train_evaluate_efc(
     del all_benign_rec
     gc.collect()
 
+    benign_windows_summary = summarize_benign_temporal_windows(
+        t1_rec=t1_rec,
+        t2_benign_rec=t2_benign_rec,
+        t3_benign_rec=t3_benign_rec,
+        file_meta_by_id=file_meta_by_id,
+        print_report=True,
+    )
+
     # 2. Ajusta discretization_ablado.json exclusivamente em T1 (100% benigno, até 30 estados: 0..29)
     print(
         f"[ETAPA 3 — ABLADO] Ajustando discretization_ablado.json em T1 ({len(t1_rec):,} fluxos benignos, n_bins={DEFAULT_N_BINS}) | "
@@ -1963,14 +2190,18 @@ def run_stage3_ablated_split_train_evaluate_efc(
         f"RAM: {get_current_rss_mb():.0f} MB...",
         flush=True,
     )
+    attack_window_tracker = StreamingTemporalWindowTracker(("T2", "T3"))
+
     for idx_atk, (file_id, a_path, n_atk) in enumerate(attack_bin_files):
         meta = file_meta_by_id[file_id]
         atk_cat = str(meta["attack_category"])
         atk_type = str(meta["attack_type"])
+        src_file = str(meta.get("source_file", atk_type))
         mid = n_atk // 2 if n_atk > 1 else n_atk
 
         tot_2, det95_2, detcal_2, sum_e2 = 0, 0, 0, 0.0
         for rec_chunk in iter_compact_bin_file_slice(a_path, 0, mid, chunk_size=chunk_size):
+            attack_window_tracker.update("T2", rec_chunk["ts_ns"], src_file)
             X_chk = discretize_compact_records_to_5_features(rec_chunk, discretizer_spec)
             e_chk = efc_model.compute_energies_array(X_chk)
             stats_t2_a.update(e_chk)
@@ -2015,6 +2246,7 @@ def run_stage3_ablated_split_train_evaluate_efc(
 
         tot_3, det95_3, detcal_3, sum_e3 = 0, 0, 0, 0.0
         for rec_chunk in iter_compact_bin_file_slice(a_path, mid, n_atk, chunk_size=chunk_size):
+            attack_window_tracker.update("T3", rec_chunk["ts_ns"], src_file)
             X_chk = discretize_compact_records_to_5_features(rec_chunk, discretizer_spec)
             e_chk = efc_model.compute_energies_array(X_chk)
             stats_t3_a.update(e_chk)
@@ -2067,6 +2299,8 @@ def run_stage3_ablated_split_train_evaluate_efc(
                 f"T2={tot_2:,} | T3={tot_3:,} | RAM: {get_current_rss_mb():.0f} MB",
                 flush=True,
             )
+
+    attack_windows_summary = attack_window_tracker.finalize(print_report=True)
 
     fn_t2_95 = n_t2_a_total - tp_t2_95
     fn_t2_cal = n_t2_a_total - tp_t2_cal
@@ -2163,6 +2397,8 @@ def run_stage3_ablated_split_train_evaluate_efc(
             "T2_total": n_t2_b + n_t2_a_total,
             "T3_total": n_t3_b + n_t3_a_total,
         },
+        "benign_temporal_windows": benign_windows_summary,
+        "attack_temporal_windows": attack_windows_summary,
         "thresholds": {
             "tau_95_initial_T1": tau_95,
             "tau_calibrated_T2": tau_cal,

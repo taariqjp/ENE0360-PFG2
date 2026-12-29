@@ -759,7 +759,7 @@ def chunk_df_to_compact_struct_array(df_ess: pd.DataFrame, file_id: int) -> np.n
     n = len(df_ess)
     arr = np.zeros(n, dtype=COMPACT_FLOW_DTYPE)
     ts_parsed = pd.to_datetime(df_ess["start-time"], errors="coerce")
-    arr["ts_ns"] = ts_parsed.astype("int64").to_numpy(dtype=np.int64)
+    arr["ts_ns"] = ts_parsed.astype("datetime64[ns]").astype("int64").to_numpy(dtype=np.int64)
     arr["bytes"] = df_ess["bytes"].to_numpy(dtype=np.int64)
     arr["packets"] = df_ess["packets"].to_numpy(dtype=np.int64)
     arr["duration"] = df_ess["duration"].to_numpy(dtype=np.float32)

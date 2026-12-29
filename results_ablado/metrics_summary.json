@@ -38,12 +38,157 @@
     "curva_fpr_fnr_T3": "dataset_efc_oliveira2026/results_ablado/figures/curva_fpr_fnr_T3.png",
     "curva_roc_T2": "dataset_efc_oliveira2026/results_ablado/figures/curva_roc_T2.png",
     "curva_roc_T3": "dataset_efc_oliveira2026/results_ablado/figures/curva_roc_T3.png",
+    "curva_roc_T2_T3": "dataset_efc_oliveira2026/results_ablado/figures/curva_roc_T2_T3.png",
     "matriz_confusao_T2_T3": "dataset_efc_oliveira2026/results_ablado/figures/matriz_confusao_T2_T3.png"
   },
   "window_sizes": {
     "T1_total": 47315,
     "T2_total": 175668818,
     "T3_total": 175669269
+  },
+  "benign_temporal_windows": {
+    "T1": {
+      "start_time": "2025-01-15 13:04:54.353000",
+      "end_time": "2025-01-20 20:51:28.528000",
+      "source_files": [
+        {
+          "taxonomy": "attack_recon",
+          "start_time": "2025-01-15 13:04:54.353000",
+          "end_time": "2025-01-16 15:27:16.490000"
+        },
+        {
+          "taxonomy": "attack_dos",
+          "start_time": "2025-01-16 15:58:24.801000",
+          "end_time": "2025-01-20 20:51:28.528000"
+        }
+      ]
+    },
+    "T2": {
+      "start_time": "2025-01-20 20:51:28.529000",
+      "end_time": "2025-02-04 21:28:25.836000",
+      "source_files": [
+        {
+          "taxonomy": "attack_dos",
+          "start_time": "2025-01-20 20:51:28.529000",
+          "end_time": "2025-01-26 18:40:52.776000"
+        },
+        {
+          "taxonomy": "attack_ddos",
+          "start_time": "2025-01-23 15:20:14.269000",
+          "end_time": "2025-01-27 15:10:36.579000"
+        },
+        {
+          "taxonomy": "attack_web",
+          "start_time": "2025-01-28 20:00:05.167000",
+          "end_time": "2025-02-04 21:28:25.836000"
+        }
+      ]
+    },
+    "T3": {
+      "start_time": "2025-02-04 21:28:25.923000",
+      "end_time": "2025-09-10 02:09:13.807000",
+      "source_files": [
+        {
+          "taxonomy": "attack_web",
+          "start_time": "2025-02-04 21:28:25.923000",
+          "end_time": "2025-02-04 21:43:30.182000"
+        },
+        {
+          "taxonomy": "attack_bruteforce",
+          "start_time": "2025-02-13 20:09:40.849000",
+          "end_time": "2025-02-14 18:58:19.851000"
+        },
+        {
+          "taxonomy": "benign",
+          "start_time": "2025-09-09 14:09:40.400000",
+          "end_time": "2025-09-10 02:09:13.807000"
+        }
+      ]
+    }
+  },
+  "attack_temporal_windows": {
+    "T2": {
+      "start_time": "2025-01-15 13:05:03.684000",
+      "end_time": "2025-06-12 19:11:55.239000",
+      "source_files": [
+        {
+          "taxonomy": "attack_recon",
+          "start_time": "2025-01-15 13:05:03.684000",
+          "end_time": "2025-01-16 15:26:50.407000"
+        },
+        {
+          "taxonomy": "attack_dos",
+          "start_time": "2025-01-16 15:58:27.192000",
+          "end_time": "2025-02-12 22:05:06.378000"
+        },
+        {
+          "taxonomy": "attack_ddos",
+          "start_time": "2025-01-23 15:20:15.166000",
+          "end_time": "2025-02-13 04:38:23.670000"
+        },
+        {
+          "taxonomy": "attack_mitm",
+          "start_time": "2025-01-27 16:18:31.680000",
+          "end_time": "2025-02-25 17:39:01.263000"
+        },
+        {
+          "taxonomy": "attack_web",
+          "start_time": "2025-01-28 20:00:08.846000",
+          "end_time": "2025-02-04 21:42:04.620000"
+        },
+        {
+          "taxonomy": "attack_bruteforce",
+          "start_time": "2025-02-13 20:09:43.594000",
+          "end_time": "2025-02-14 18:56:20.431000"
+        },
+        {
+          "taxonomy": "attack_malware",
+          "start_time": "2025-06-12 17:07:47.234000",
+          "end_time": "2025-06-12 19:11:55.239000"
+        }
+      ]
+    },
+    "T3": {
+      "start_time": "2025-01-15 13:05:03.584000",
+      "end_time": "2025-06-12 19:11:55.271000",
+      "source_files": [
+        {
+          "taxonomy": "attack_recon",
+          "start_time": "2025-01-15 13:05:03.584000",
+          "end_time": "2025-01-16 15:27:21.783000"
+        },
+        {
+          "taxonomy": "attack_dos",
+          "start_time": "2025-01-16 15:58:27.193000",
+          "end_time": "2025-02-12 22:05:31.816000"
+        },
+        {
+          "taxonomy": "attack_ddos",
+          "start_time": "2025-01-23 15:20:23.064000",
+          "end_time": "2025-02-13 04:38:24.097000"
+        },
+        {
+          "taxonomy": "attack_mitm",
+          "start_time": "2025-01-27 16:18:30.596000",
+          "end_time": "2025-02-25 17:39:06.173000"
+        },
+        {
+          "taxonomy": "attack_web",
+          "start_time": "2025-01-28 20:00:58.076000",
+          "end_time": "2025-02-04 21:43:28.650000"
+        },
+        {
+          "taxonomy": "attack_bruteforce",
+          "start_time": "2025-02-13 20:09:51.356000",
+          "end_time": "2025-02-14 18:58:43.223000"
+        },
+        {
+          "taxonomy": "attack_malware",
+          "start_time": "2025-06-12 17:07:47.236000",
+          "end_time": "2025-06-12 19:11:55.271000"
+        }
+      ]
+    }
   },
   "thresholds": {
     "tau_95_initial_T1": 121.62626936004949,
